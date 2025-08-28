@@ -22,6 +22,7 @@ BUNNY_SIZE = 0.3
 CARROT_SIZE = 0.2
 BEE_SIZE = 0.15
 OBSTACLE_SIZE = 0.4
+FOX_SIZE = 0.25
 
 # Colors (chibi-style bright colors)
 GRASS_GREEN = (0.4, 0.8, 0.4)
@@ -33,6 +34,9 @@ BEE_YELLOW = (1.0, 0.9, 0.1)
 BEE_BLACK = (0.1, 0.1, 0.1)
 TREE_BROWN = (0.4, 0.2, 0.1)
 TREE_GREEN = (0.2, 0.6, 0.2)
+FOX_ORANGE = (1.0, 0.4, 0.0)
+FOX_WHITE = (0.95, 0.95, 0.95)
+FOX_BLACK = (0.1, 0.1, 0.1)
 
 class GameEntity:
     def __init__(self, x, y, size):
@@ -49,6 +53,7 @@ class Bunny(GameEntity):
         super().__init__(x, y, BUNNY_SIZE)
         self.speed = 3.0
         self.hop_time = 0.0
+        self.damage_time = 0.0
         
     def update(self, dt, keys_pressed):
         # Movement
@@ -75,6 +80,10 @@ class Bunny(GameEntity):
         else:
             self.hop_time = 0
             
+        # Update damage animation
+        if self.damage_time > 0:
+            self.damage_time -= dt
+            
     def draw(self):
         glPushMatrix()
         glTranslatef(self.x, self.y, 0)
@@ -82,6 +91,11 @@ class Bunny(GameEntity):
         # Hopping animation
         hop_offset = abs(math.sin(self.hop_time)) * 0.05
         glTranslatef(0, 0, hop_offset)
+        
+        # Damage animation - blink effect
+        if self.damage_time > 0 and int(self.damage_time * 10) % 2 == 0:
+            glPopMatrix()
+            return  # Skip drawing to create blink effect
         
         # Draw cute chibi bunny
         # Body (oval)
@@ -230,6 +244,116 @@ class Obstacle(GameEntity):
             glVertex2f(x + radius * math.cos(angle), y + radius * math.sin(angle))
         glEnd()
 
+class Fox(GameEntity):
+    def __init__(self, x, y):
+        super().__init__(x, y, FOX_SIZE)
+        self.speed = 1.5
+        self.direction_x = random.uniform(-1, 1)
+        self.direction_y = random.uniform(-1, 1)
+        # Normalize direction
+        length = math.sqrt(self.direction_x**2 + self.direction_y**2)
+        if length > 0:
+            self.direction_x /= length
+            self.direction_y /= length
+        self.steps_remaining = random.randint(3, 10)
+        
+    def update(self, dt):
+        # Move in current direction
+        self.x += self.direction_x * self.speed * dt
+        self.y += self.direction_y * self.speed * dt
+        
+        # Keep fox in world bounds
+        if self.x <= -WORLD_SIZE/2 + self.size/2 or self.x >= WORLD_SIZE/2 - self.size/2:
+            self.direction_x = -self.direction_x
+        if self.y <= -WORLD_SIZE/2 + self.size/2 or self.y >= WORLD_SIZE/2 - self.size/2:
+            self.direction_y = -self.direction_y
+            
+        self.x = max(-WORLD_SIZE/2 + self.size/2, min(WORLD_SIZE/2 - self.size/2, self.x))
+        self.y = max(-WORLD_SIZE/2 + self.size/2, min(WORLD_SIZE/2 - self.size/2, self.y))
+        
+        # Change direction after certain number of steps
+        self.steps_remaining -= dt * 3  # About 3 steps per second
+        if self.steps_remaining <= 0:
+            self.direction_x = random.uniform(-1, 1)
+            self.direction_y = random.uniform(-1, 1)
+            # Normalize direction
+            length = math.sqrt(self.direction_x**2 + self.direction_y**2)
+            if length > 0:
+                self.direction_x /= length
+                self.direction_y /= length
+            self.steps_remaining = random.randint(3, 10)
+    
+    def draw(self):
+        glPushMatrix()
+        glTranslatef(self.x, self.y, 0)
+        
+        # Fox body (oval)
+        glColor3f(*FOX_ORANGE)
+        self._draw_oval(0, -0.02, 0.1, 0.06)
+        
+        # Fox head (circle, chibi-style big head)
+        glColor3f(*FOX_ORANGE)
+        self._draw_circle(0, 0.06, 0.08)
+        
+        # Fox ears (triangular)
+        glColor3f(*FOX_ORANGE)
+        glBegin(GL_TRIANGLES)
+        # Left ear
+        glVertex2f(-0.04, 0.12)
+        glVertex2f(-0.06, 0.08)
+        glVertex2f(-0.02, 0.08)
+        # Right ear
+        glVertex2f(0.04, 0.12)
+        glVertex2f(0.02, 0.08)
+        glVertex2f(0.06, 0.08)
+        glEnd()
+        
+        # Inner ears
+        glColor3f(*FOX_WHITE)
+        glBegin(GL_TRIANGLES)
+        # Left inner ear
+        glVertex2f(-0.04, 0.11)
+        glVertex2f(-0.05, 0.09)
+        glVertex2f(-0.03, 0.09)
+        # Right inner ear
+        glVertex2f(0.04, 0.11)
+        glVertex2f(0.03, 0.09)
+        glVertex2f(0.05, 0.09)
+        glEnd()
+        
+        # Eyes
+        glColor3f(*FOX_BLACK)
+        self._draw_circle(-0.025, 0.07, 0.012)
+        self._draw_circle(0.025, 0.07, 0.012)
+        
+        # Nose
+        glColor3f(*FOX_BLACK)
+        self._draw_circle(0, 0.05, 0.006)
+        
+        # Tail (fluffy oval behind)
+        glColor3f(*FOX_ORANGE)
+        self._draw_oval(-0.08, -0.04, 0.04, 0.03)
+        glColor3f(*FOX_WHITE)
+        self._draw_oval(-0.08, -0.04, 0.02, 0.015)
+        
+        glPopMatrix()
+    
+    def _draw_circle(self, x, y, radius):
+        glBegin(GL_TRIANGLE_FAN)
+        glVertex2f(x, y)
+        for i in range(17):
+            angle = i * 2 * math.pi / 16
+            glVertex2f(x + radius * math.cos(angle), y + radius * math.sin(angle))
+        glEnd()
+        
+    def _draw_oval(self, x, y, width, height):
+        glBegin(GL_TRIANGLE_FAN)
+        glVertex2f(x, y)
+        for i in range(17):
+            angle = i * 2 * math.pi / 16
+            glVertex2f(x + width * math.cos(angle), y + height * math.sin(angle))
+        glEnd()
+
 class Game:
     def __init__(self):
         pygame.init()
@@ -246,14 +370,23 @@ class Game:
         self.carrots = []
         self.bees = []
         self.obstacles = []
+        self.foxes = []
         self.positive_score = 0
-        self.negative_score = 0
+        self.lives = 5
+        self.game_over = False
         self.clock = pygame.time.Clock()
+        self.reset_button_visible = False
         
         # Generate world
         self._generate_world()
         
     def _generate_world(self):
+        # Clear existing entities (for reset)
+        self.obstacles = []
+        self.carrots = []
+        self.bees = []
+        self.foxes = []
+        
         # Generate obstacles first
         for _ in range(25):
             x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
@@ -310,6 +443,38 @@ class Game:
             if valid_position:
                 self.bees.append(bee)
             bee_attempts += 1
+            
+        # Generate foxes (avoid obstacles, bunny, carrots, and bees)
+        fox_attempts = 0
+        while len(self.foxes) < 6 and fox_attempts < 100:
+            x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
+            y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
+            fox = Fox(x, y)
+            
+            # Check if position is clear
+            valid_position = True
+            # Don't spawn on bunny
+            if math.sqrt(x*x + y*y) < 1.0:
+                valid_position = False
+            # Don't spawn on obstacles
+            for obstacle in self.obstacles:
+                if self._check_collision(fox, obstacle):
+                    valid_position = False
+                    break
+            # Don't spawn on carrots
+            for carrot in self.carrots:
+                if self._check_collision(fox, carrot):
+                    valid_position = False
+                    break
+            # Don't spawn on bees
+            for bee in self.bees:
+                if self._check_collision(fox, bee):
+                    valid_position = False
+                    break
+            
+            if valid_position:
+                self.foxes.append(fox)
+            fox_attempts += 1
     
     def _check_collision(self, entity1, entity2):
         dx = entity1.x - entity2.x
@@ -322,6 +487,17 @@ class Game:
             if self._check_collision(self.bunny, obstacle):
                 self.bunny.x = old_x
                 self.bunny.y = old_y
+                return
+        for fox in self.foxes:
+            if self._check_collision(self.bunny, fox):
+                self.bunny.x = old_x
+                self.bunny.y = old_y
+                # Only cause damage if not already in damage state (prevent rapid damage)
+                if self.bunny.damage_time <= 0:
+                    self.lives -= 1
+                    self.bunny.damage_time = 0.5
+                    if self.lives <= 0:
+                        self.game_over = True
                 return
     
     def update(self, dt):
@@ -340,21 +516,44 @@ class Game:
         for bee in self.bees:
             bee.update(dt)
             
+        # Update foxes
+        for fox in self.foxes:
+            fox.update(dt)
+            
         # Check carrot collection
         for carrot in self.carrots[:]:
             if self._check_collision(self.bunny, carrot):
                 self.carrots.remove(carrot)
                 self.positive_score += 1
                 
+        # Show reset button if all carrots collected
+        self.reset_button_visible = len(self.carrots) == 0
+                
         # Check bee collision
-        for bee in self.bees[:]:
+        for bee in self.bees:
             if self._check_collision(self.bunny, bee):
-                self.bees.remove(bee)
-                self.negative_score += 1
-                # Respawn bee elsewhere
-                x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
-                y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
-                self.bees.append(Bee(x, y))
+                # Only cause damage if not already in damage state (prevent rapid damage)
+                if self.bunny.damage_time <= 0:
+                    self.lives -= 1
+                    self.bunny.damage_time = 0.5  # Start damage animation
+                    if self.lives <= 0:
+                        self.game_over = True
+                # Move bee away to avoid multiple hits
+                bee.x += random.uniform(-1, 1) * 0.5
+                bee.y += random.uniform(-1, 1) * 0.5
+                
+        # Check fox collision (this handles foxes running into bunny)
+        for fox in self.foxes:
+            if self._check_collision(self.bunny, fox):
+                # Only cause damage if not already in damage state (prevent rapid damage)
+                if self.bunny.damage_time <= 0:
+                    self.lives -= 1
+                    self.bunny.damage_time = 0.5  # Start damage animation
+                    if self.lives <= 0:
+                        self.game_over = True
+                # Move fox away to avoid multiple collisions
+                fox.x += random.uniform(-1, 1) * 0.5
+                fox.y += random.uniform(-1, 1) * 0.5
                 
     def draw(self):
         glClear(GL_COLOR_BUFFER_BIT)
@@ -375,6 +574,9 @@ class Game:
         # Draw game entities
         for obstacle in self.obstacles:
             obstacle.draw()
+            
+        for fox in self.foxes:
+            fox.draw()
             
         for carrot in self.carrots:
             carrot.draw()
@@ -430,16 +632,24 @@ class Game:
         glColor3f(1.0, 1.0, 1.0)
         self._draw_text(50, WINDOW_HEIGHT - 35, f"x{self.positive_score}")
         
-        # Draw bee icon and negative score  
-        self._draw_ui_bee(120, WINDOW_HEIGHT - 30)
+        # Draw heart icon and lives
+        self._draw_ui_heart(120, WINDOW_HEIGHT - 30)
         glColor3f(1.0, 1.0, 1.0)
-        self._draw_text(145, WINDOW_HEIGHT - 35, f"x{self.negative_score}")
+        self._draw_text(145, WINDOW_HEIGHT - 35, f"x{self.lives}")
         
         # Draw carrots left with icon
         self._draw_ui_carrot(25, WINDOW_HEIGHT - 65)
         glColor3f(1.0, 1.0, 1.0)
         carrots_left = len(self.carrots)
         self._draw_text(50, WINDOW_HEIGHT - 70, f"Left: {carrots_left}")
+        
+        # Draw reset button if all carrots collected or game over
+        if self.reset_button_visible or self.game_over:
+            self._draw_reset_button()
+            
+        # Draw game over message
+        if self.game_over:
+            self._draw_game_over()
         
     def _draw_ui_carrot(self, x, y):
         glPushMatrix()
@@ -489,6 +699,35 @@ class Game:
         self._draw_ui_oval(3, 2, 2, 1)
         
         glPopMatrix()
+    
+    def _draw_ui_heart(self, x, y):
+        glPushMatrix()
+        glTranslatef(x, y, 0)
+        glScalef(0.8, 0.8, 1.0)
+        
+        # Draw heart shape using two circles and a triangle
+        glColor3f(1.0, 0.2, 0.3)  # Red heart
+        
+        # Left circle of heart
+        self._draw_ui_circle(-2, 2, 3)
+        # Right circle of heart  
+        self._draw_ui_circle(2, 2, 3)
+        # Bottom triangle of heart
+        glBegin(GL_TRIANGLES)
+        glVertex2f(-4, 0)
+        glVertex2f(4, 0)
+        glVertex2f(0, -5)
+        glEnd()
+        
+        glPopMatrix()
+    
+    def _draw_ui_circle(self, x, y, radius):
+        glBegin(GL_TRIANGLE_FAN)
+        glVertex2f(x, y)
+        for i in range(17):
+            angle = i * 2 * math.pi / 16
+            glVertex2f(x + radius * math.cos(angle), y + radius * math.sin(angle))
+        glEnd()
         
     def _draw_ui_oval(self, x, y, width, height):
         glBegin(GL_TRIANGLE_FAN)
@@ -522,6 +761,34 @@ class Game:
                 self._draw_f_char(char_x, y)
             elif char.upper() == 'T':
                 self._draw_t_char(char_x, y)
+            elif char.upper() == 'R':
+                self._draw_r_char(char_x, y)
+            elif char.upper() == 'S':
+                self._draw_s_char(char_x, y)
+            elif char.upper() == 'G':
+                self._draw_g_char(char_x, y)
+            elif char.upper() == 'A':
+                self._draw_a_char(char_x, y)
+            elif char.upper() == 'M':
+                self._draw_m_char(char_x, y)
+            elif char.upper() == 'O':
+                self._draw_o_char(char_x, y)
+            elif char.upper() == 'V':
+                self._draw_v_char(char_x, y)
+            elif char.upper() == 'C':
+                self._draw_c_char(char_x, y)
+            elif char.upper() == 'I':
+                self._draw_i_char(char_x, y)
+            elif char.upper() == 'K':
+                self._draw_k_char(char_x, y)
+            elif char.upper() == 'P':
+                self._draw_p_char(char_x, y)
+            elif char.upper() == 'Y':
+                self._draw_y_char(char_x, y)
+            elif char.upper() == 'N':
+                self._draw_n_char(char_x, y)
+            elif char.upper() == 'H':
+                self._draw_h_char(char_x, y)
                 
     def _draw_digit(self, x, y, digit):
         # Improved digit rendering with thicker lines
@@ -610,6 +877,89 @@ class Game:
         # Draw a 'T' character
         self._draw_char_rect(x + 1, y + 9, 6, 2)    # top horizontal
         self._draw_char_rect(x + 3, y + 1, 2, 10)   # vertical
+    
+    def _draw_r_char(self, x, y):
+        # Draw an 'R' character
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # vertical
+        self._draw_char_rect(x + 1, y + 9, 5, 2)    # top
+        self._draw_char_rect(x + 1, y + 5, 5, 2)    # middle
+        self._draw_char_rect(x + 5, y + 7, 2, 4)    # top right
+        self._draw_char_rect(x + 4, y + 1, 3, 4)    # bottom right diagonal
+    
+    def _draw_s_char(self, x, y):
+        # Draw an 'S' character
+        self._draw_char_rect(x + 1, y + 9, 6, 2)    # top
+        self._draw_char_rect(x + 1, y + 5, 6, 2)    # middle
+        self._draw_char_rect(x + 1, y + 1, 6, 2)    # bottom
+        self._draw_char_rect(x + 1, y + 7, 2, 4)    # top left
+        self._draw_char_rect(x + 5, y + 1, 2, 4)    # bottom right
+         
+    def _draw_g_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 9, 6, 2)    # top
+        self._draw_char_rect(x + 1, y + 1, 6, 2)    # bottom
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # left
+        self._draw_char_rect(x + 5, y + 1, 2, 4)    # bottom right
+        self._draw_char_rect(x + 3, y + 5, 4, 2)    # middle horizontal
+        
+    def _draw_a_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 9, 6, 2)    # top
+        self._draw_char_rect(x + 1, y + 5, 6, 2)    # middle
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # left
+        self._draw_char_rect(x + 5, y + 1, 2, 10)   # right
+        
+    def _draw_m_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # left
+        self._draw_char_rect(x + 5, y + 1, 2, 10)   # right
+        self._draw_char_rect(x + 3, y + 7, 2, 4)    # middle top
+        
+    def _draw_o_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 9, 6, 2)    # top
+        self._draw_char_rect(x + 1, y + 1, 6, 2)    # bottom
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # left
+        self._draw_char_rect(x + 5, y + 1, 2, 10)   # right
+        
+    def _draw_v_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 7, 2, 4)    # top left
+        self._draw_char_rect(x + 5, y + 7, 2, 4)    # top right
+        self._draw_char_rect(x + 2, y + 3, 2, 4)    # middle left
+        self._draw_char_rect(x + 4, y + 3, 2, 4)    # middle right
+        self._draw_char_rect(x + 3, y + 1, 2, 2)    # bottom center
+        
+    def _draw_c_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 9, 6, 2)    # top
+        self._draw_char_rect(x + 1, y + 1, 6, 2)    # bottom
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # left
+        
+    def _draw_i_char(self, x, y):
+        self._draw_char_rect(x + 3, y + 1, 2, 10)   # vertical line
+        
+    def _draw_k_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # vertical
+        self._draw_char_rect(x + 3, y + 5, 4, 2)    # middle
+        self._draw_char_rect(x + 3, y + 7, 2, 2)    # top middle
+        self._draw_char_rect(x + 5, y + 9, 2, 2)    # top right
+        self._draw_char_rect(x + 5, y + 1, 2, 2)    # bottom right
+        
+    def _draw_p_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # vertical
+        self._draw_char_rect(x + 1, y + 9, 5, 2)    # top
+        self._draw_char_rect(x + 1, y + 5, 5, 2)    # middle
+        self._draw_char_rect(x + 5, y + 7, 2, 4)    # top right
+        
+    def _draw_y_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 7, 2, 4)    # top left
+        self._draw_char_rect(x + 5, y + 7, 2, 4)    # top right
+        self._draw_char_rect(x + 3, y + 1, 2, 6)    # bottom center
+        
+    def _draw_n_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # left
+        self._draw_char_rect(x + 5, y + 1, 2, 10)   # right
+        self._draw_char_rect(x + 3, y + 7, 2, 4)    # top middle
+        
+    def _draw_h_char(self, x, y):
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # left
+        self._draw_char_rect(x + 5, y + 1, 2, 10)   # right
+        self._draw_char_rect(x + 1, y + 5, 6, 2)    # middle
                 
     def _draw_char_rect(self, x, y, width, height):
         glBegin(GL_QUADS)
@@ -618,6 +968,85 @@ class Game:
         glVertex2f(x + width, y + height)
         glVertex2f(x, y + height)
         glEnd()
+    
+    def _draw_reset_button(self):
+        # Draw reset button in bottom right corner
+        button_x = WINDOW_WIDTH - 120
+        button_y = 20
+        button_width = 100
+        button_height = 40
+        
+        # Draw button background
+        glColor3f(0.2, 0.2, 0.2)
+        glBegin(GL_QUADS)
+        glVertex2f(button_x, button_y)
+        glVertex2f(button_x + button_width, button_y)
+        glVertex2f(button_x + button_width, button_y + button_height)
+        glVertex2f(button_x, button_y + button_height)
+        glEnd()
+        
+        # Draw button border
+        glColor3f(0.6, 0.6, 0.6)
+        glBegin(GL_LINE_LOOP)
+        glVertex2f(button_x, button_y)
+        glVertex2f(button_x + button_width, button_y)
+        glVertex2f(button_x + button_width, button_y + button_height)
+        glVertex2f(button_x, button_y + button_height)
+        glEnd()
+        
+        # Draw "RESET" text
+        glColor3f(1.0, 1.0, 1.0)
+        self._draw_text(button_x + 20, button_y + 15, "RESET")
+    
+    def _draw_game_over(self):
+        # Draw game over message in center of screen
+        message_width = 240
+        message_height = 100
+        message_x = WINDOW_WIDTH // 2 - message_width // 2
+        message_y = WINDOW_HEIGHT // 2 - message_height // 2
+        
+        # Draw background
+        glColor3f(0.8, 0.2, 0.2)
+        glBegin(GL_QUADS)
+        glVertex2f(message_x, message_y)
+        glVertex2f(message_x + message_width, message_y)
+        glVertex2f(message_x + message_width, message_y + message_height)
+        glVertex2f(message_x, message_y + message_height)
+        glEnd()
+        
+        # Draw border
+        glColor3f(1.0, 1.0, 1.0)
+        glBegin(GL_LINE_LOOP)
+        glVertex2f(message_x, message_y)
+        glVertex2f(message_x + message_width, message_y)
+        glVertex2f(message_x + message_width, message_y + message_height)
+        glVertex2f(message_x, message_y + message_height)
+        glEnd()
+        
+        # Draw "GAME OVER" text
+        glColor3f(1.0, 1.0, 1.0)
+        self._draw_text(message_x + 60, message_y + 60, "GAME OVER")
+        
+        # Draw restart instruction
+        glColor3f(0.9, 0.9, 0.9)
+        self._draw_text(message_x + 20, message_y + 20, "Click RESET to play again")
+    
+    def _get_reset_button_bounds(self):
+        return (WINDOW_WIDTH - 120, 20, WINDOW_WIDTH - 20, 60)
+    
+    def _reset_game(self):
+        # Reset bunny position
+        self.bunny.x = 0
+        self.bunny.y = 0
+        
+        # Reset game state
+        self.positive_score = 0
+        self.lives = 5
+        self.game_over = False
+        self.reset_button_visible = False
+        
+        # Regenerate world
+        self._generate_world()
         
     def run(self):
         running = True
@@ -631,6 +1060,15 @@ class Game:
                 elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         running = False
+                elif event.type == pygame.MOUSEBUTTONDOWN:
+                    if event.button == 1 and (self.reset_button_visible or self.game_over):  # Left click
+                        mouse_x, mouse_y = pygame.mouse.get_pos()
+                        # Convert pygame coordinates (top-left origin) to OpenGL (bottom-left origin)
+                        gl_mouse_y = WINDOW_HEIGHT - mouse_y
+                        button_bounds = self._get_reset_button_bounds()
+                        if (button_bounds[0] <= mouse_x <= button_bounds[2] and 
+                            button_bounds[1] <= gl_mouse_y <= button_bounds[3]):
+                            self._reset_game()
                         
             self.update(dt)
             self.draw()
