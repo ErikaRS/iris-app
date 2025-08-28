@@ -17,7 +17,7 @@ WINDOW_HEIGHT = 600
 FPS = 60
 
 # Game world constants
-WORLD_SIZE = 20.0
+WORLD_SIZE = 12.0
 BUNNY_SIZE = 0.3
 CARROT_SIZE = 0.2
 BEE_SIZE = 0.15
@@ -246,7 +246,8 @@ class Game:
         self.carrots = []
         self.bees = []
         self.obstacles = []
-        self.score = 0
+        self.positive_score = 0
+        self.negative_score = 0
         self.clock = pygame.time.Clock()
         
         # Generate world
@@ -254,19 +255,19 @@ class Game:
         
     def _generate_world(self):
         # Generate carrots
-        for _ in range(20):
+        for _ in range(25):
             x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
             y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
             self.carrots.append(Carrot(x, y))
             
         # Generate bees
-        for _ in range(8):
+        for _ in range(12):
             x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
             y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
             self.bees.append(Bee(x, y))
             
-        # Generate obstacles
-        for _ in range(15):
+        # Generate obstacles (more for increased density)
+        for _ in range(25):
             x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
             y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
             # Make sure obstacles don't spawn on bunny
@@ -306,13 +307,13 @@ class Game:
         for carrot in self.carrots[:]:
             if self._check_collision(self.bunny, carrot):
                 self.carrots.remove(carrot)
-                self.score += 10
+                self.positive_score += 1
                 
         # Check bee collision
         for bee in self.bees[:]:
             if self._check_collision(self.bunny, bee):
                 self.bees.remove(bee)
-                self.score -= 5
+                self.negative_score += 1
                 # Respawn bee elsewhere
                 x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
                 y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
@@ -378,17 +379,160 @@ class Game:
         glMatrixMode(GL_MODELVIEW)
         glLoadIdentity()
         
-        # Draw score background
+        # Draw UI background
         glColor3f(0.2, 0.2, 0.2)
         glBegin(GL_QUADS)
-        glVertex2f(10, WINDOW_HEIGHT - 50)
-        glVertex2f(150, WINDOW_HEIGHT - 50)
-        glVertex2f(150, WINDOW_HEIGHT - 10)
+        glVertex2f(10, WINDOW_HEIGHT - 80)
+        glVertex2f(300, WINDOW_HEIGHT - 80)
+        glVertex2f(300, WINDOW_HEIGHT - 10)
         glVertex2f(10, WINDOW_HEIGHT - 10)
         glEnd()
         
-        # Score text would need a font library, so we'll show score as simple shapes
-        # For now, just show the score number with simple digit rendering
+        # Draw positive score as carrot icons
+        for i in range(min(self.positive_score, 20)):  # Max 20 carrots to display
+            x = 20 + (i % 10) * 25
+            y = WINDOW_HEIGHT - 30 + (i // 10) * -20
+            self._draw_ui_carrot(x, y)
+            
+        # Draw negative score as bee icons
+        for i in range(min(self.negative_score, 15)):  # Max 15 bees to display
+            x = 20 + (i % 10) * 25
+            y = WINDOW_HEIGHT - 55 + (i // 10) * -20
+            self._draw_ui_bee(x, y)
+            
+        # Draw carrots remaining count using simple shapes
+        carrots_left = len(self.carrots)
+        self._draw_number(260, WINDOW_HEIGHT - 25, carrots_left)
+        
+        # Draw "carrots left" label with a small carrot icon
+        self._draw_ui_carrot(240, WINDOW_HEIGHT - 25)
+        
+    def _draw_ui_carrot(self, x, y):
+        glPushMatrix()
+        glTranslatef(x, y, 0)
+        glScalef(0.5, 0.5, 1.0)  # Make UI carrots smaller
+        
+        # Carrot body
+        glColor3f(*CARROT_ORANGE)
+        glBegin(GL_TRIANGLES)
+        glVertex2f(0, 8)
+        glVertex2f(-4, -4)
+        glVertex2f(4, -4)
+        glEnd()
+        
+        # Carrot top
+        glColor3f(*CARROT_GREEN)
+        for i in range(3):
+            angle = i * 2 * math.pi / 3
+            x_offset = 2 * math.cos(angle)
+            y_offset = 8 + 2 * math.sin(angle)
+            glBegin(GL_TRIANGLES)
+            glVertex2f(x_offset, y_offset)
+            glVertex2f(x_offset - 1, y_offset + 3)
+            glVertex2f(x_offset + 1, y_offset + 3)
+            glEnd()
+        
+        glPopMatrix()
+        
+    def _draw_ui_bee(self, x, y):
+        glPushMatrix()
+        glTranslatef(x, y, 0)
+        glScalef(0.6, 0.6, 1.0)  # Make UI bees smaller
+        
+        # Bee body
+        glColor3f(*BEE_YELLOW)
+        self._draw_ui_oval(0, 0, 5, 3)
+        
+        # Black stripes
+        glColor3f(*BEE_BLACK)
+        self._draw_ui_oval(-2, 0, 1, 3)
+        glColor3f(*BEE_BLACK)
+        self._draw_ui_oval(2, 0, 1, 3)
+        
+        # Wings
+        glColor3f(0.9, 0.9, 1.0)
+        self._draw_ui_oval(-3, 2, 2, 1)
+        self._draw_ui_oval(3, 2, 2, 1)
+        
+        glPopMatrix()
+        
+    def _draw_ui_oval(self, x, y, width, height):
+        glBegin(GL_TRIANGLE_FAN)
+        glVertex2f(x, y)
+        for i in range(17):
+            angle = i * 2 * math.pi / 16
+            glVertex2f(x + width * math.cos(angle), y + height * math.sin(angle))
+        glEnd()
+        
+    def _draw_number(self, x, y, number):
+        # Simple number display using rectangles (basic digit shapes)
+        str_num = str(number)
+        digit_width = 12
+        
+        for i, digit_char in enumerate(str_num):
+            digit = int(digit_char)
+            digit_x = x + i * digit_width
+            
+            glColor3f(1.0, 1.0, 1.0)  # White digits
+            
+            # Very basic digit shapes (just rectangles for simplicity)
+            if digit == 0:
+                self._draw_digit_rect(digit_x, y, 8, 12)
+                self._draw_digit_rect(digit_x + 2, y + 2, 4, 8)
+                glColor3f(0.2, 0.2, 0.2)  # Cut out middle
+                self._draw_digit_rect(digit_x + 2, y + 2, 4, 8)
+            elif digit == 1:
+                glColor3f(1.0, 1.0, 1.0)
+                self._draw_digit_rect(digit_x + 3, y, 2, 12)
+            elif digit == 2:
+                glColor3f(1.0, 1.0, 1.0)
+                self._draw_digit_rect(digit_x, y, 8, 4)
+                self._draw_digit_rect(digit_x, y + 4, 8, 4)
+                self._draw_digit_rect(digit_x, y + 8, 8, 4)
+            elif digit == 3:
+                glColor3f(1.0, 1.0, 1.0)
+                self._draw_digit_rect(digit_x, y, 8, 4)
+                self._draw_digit_rect(digit_x, y + 4, 8, 4)
+                self._draw_digit_rect(digit_x, y + 8, 8, 4)
+                self._draw_digit_rect(digit_x + 6, y, 2, 12)
+            elif digit == 4:
+                glColor3f(1.0, 1.0, 1.0)
+                self._draw_digit_rect(digit_x, y + 8, 8, 4)
+                self._draw_digit_rect(digit_x, y + 6, 2, 6)
+                self._draw_digit_rect(digit_x + 6, y, 2, 12)
+            elif digit == 5:
+                glColor3f(1.0, 1.0, 1.0)
+                self._draw_digit_rect(digit_x, y, 8, 4)
+                self._draw_digit_rect(digit_x, y + 4, 8, 4)
+                self._draw_digit_rect(digit_x, y + 8, 8, 4)
+            elif digit == 6:
+                glColor3f(1.0, 1.0, 1.0)
+                self._draw_digit_rect(digit_x, y, 8, 12)
+                glColor3f(0.2, 0.2, 0.2)
+                self._draw_digit_rect(digit_x + 2, y + 8, 4, 4)
+            elif digit == 7:
+                glColor3f(1.0, 1.0, 1.0)
+                self._draw_digit_rect(digit_x, y + 8, 8, 4)
+                self._draw_digit_rect(digit_x + 6, y, 2, 12)
+            elif digit == 8:
+                glColor3f(1.0, 1.0, 1.0)
+                self._draw_digit_rect(digit_x, y, 8, 12)
+                glColor3f(0.2, 0.2, 0.2)
+                self._draw_digit_rect(digit_x + 2, y + 2, 4, 3)
+                self._draw_digit_rect(digit_x + 2, y + 7, 4, 3)
+            elif digit == 9:
+                glColor3f(1.0, 1.0, 1.0)
+                self._draw_digit_rect(digit_x, y, 8, 12)
+                glColor3f(0.2, 0.2, 0.2)
+                self._draw_digit_rect(digit_x + 2, y + 2, 4, 4)
+                
+    def _draw_digit_rect(self, x, y, width, height):
+        glBegin(GL_QUADS)
+        glVertex2f(x, y)
+        glVertex2f(x + width, y)
+        glVertex2f(x + width, y + height)
+        glVertex2f(x, y + height)
+        glEnd()
         
     def run(self):
         running = True
