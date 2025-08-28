@@ -254,25 +254,62 @@ class Game:
         self._generate_world()
         
     def _generate_world(self):
-        # Generate carrots
-        for _ in range(25):
-            x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
-            y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
-            self.carrots.append(Carrot(x, y))
-            
-        # Generate bees
-        for _ in range(12):
-            x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
-            y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
-            self.bees.append(Bee(x, y))
-            
-        # Generate obstacles (more for increased density)
+        # Generate obstacles first
         for _ in range(25):
             x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
             y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
             # Make sure obstacles don't spawn on bunny
             if math.sqrt(x*x + y*y) > 1.0:
                 self.obstacles.append(Obstacle(x, y))
+        
+        # Generate carrots (avoid obstacles and bunny)
+        carrot_attempts = 0
+        while len(self.carrots) < 25 and carrot_attempts < 100:
+            x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
+            y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
+            carrot = Carrot(x, y)
+            
+            # Check if position is clear
+            valid_position = True
+            # Don't spawn on bunny
+            if math.sqrt(x*x + y*y) < 1.0:
+                valid_position = False
+            # Don't spawn on obstacles
+            for obstacle in self.obstacles:
+                if self._check_collision(carrot, obstacle):
+                    valid_position = False
+                    break
+            
+            if valid_position:
+                self.carrots.append(carrot)
+            carrot_attempts += 1
+            
+        # Generate bees (avoid obstacles, bunny, and carrots)
+        bee_attempts = 0
+        while len(self.bees) < 12 and bee_attempts < 100:
+            x = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
+            y = random.uniform(-WORLD_SIZE/2 + 1, WORLD_SIZE/2 - 1)
+            bee = Bee(x, y)
+            
+            # Check if position is clear
+            valid_position = True
+            # Don't spawn on bunny
+            if math.sqrt(x*x + y*y) < 1.0:
+                valid_position = False
+            # Don't spawn on obstacles
+            for obstacle in self.obstacles:
+                if self._check_collision(bee, obstacle):
+                    valid_position = False
+                    break
+            # Don't spawn on carrots
+            for carrot in self.carrots:
+                if self._check_collision(bee, carrot):
+                    valid_position = False
+                    break
+            
+            if valid_position:
+                self.bees.append(bee)
+            bee_attempts += 1
     
     def _check_collision(self, entity1, entity2):
         dx = entity1.x - entity2.x
@@ -380,32 +417,29 @@ class Game:
         glLoadIdentity()
         
         # Draw UI background
-        glColor3f(0.2, 0.2, 0.2)
+        glColor3f(0.1, 0.1, 0.1)
         glBegin(GL_QUADS)
-        glVertex2f(10, WINDOW_HEIGHT - 80)
-        glVertex2f(300, WINDOW_HEIGHT - 80)
-        glVertex2f(300, WINDOW_HEIGHT - 10)
+        glVertex2f(10, WINDOW_HEIGHT - 90)
+        glVertex2f(350, WINDOW_HEIGHT - 90)
+        glVertex2f(350, WINDOW_HEIGHT - 10)
         glVertex2f(10, WINDOW_HEIGHT - 10)
         glEnd()
         
-        # Draw positive score as carrot icons
-        for i in range(min(self.positive_score, 20)):  # Max 20 carrots to display
-            x = 20 + (i % 10) * 25
-            y = WINDOW_HEIGHT - 30 + (i // 10) * -20
-            self._draw_ui_carrot(x, y)
-            
-        # Draw negative score as bee icons
-        for i in range(min(self.negative_score, 15)):  # Max 15 bees to display
-            x = 20 + (i % 10) * 25
-            y = WINDOW_HEIGHT - 55 + (i // 10) * -20
-            self._draw_ui_bee(x, y)
-            
-        # Draw carrots remaining count using simple shapes
-        carrots_left = len(self.carrots)
-        self._draw_number(260, WINDOW_HEIGHT - 25, carrots_left)
+        # Draw carrot icon and positive score
+        self._draw_ui_carrot(25, WINDOW_HEIGHT - 30)
+        glColor3f(1.0, 1.0, 1.0)
+        self._draw_text(50, WINDOW_HEIGHT - 35, f"x{self.positive_score}")
         
-        # Draw "carrots left" label with a small carrot icon
-        self._draw_ui_carrot(240, WINDOW_HEIGHT - 25)
+        # Draw bee icon and negative score  
+        self._draw_ui_bee(120, WINDOW_HEIGHT - 30)
+        glColor3f(1.0, 1.0, 1.0)
+        self._draw_text(145, WINDOW_HEIGHT - 35, f"x{self.negative_score}")
+        
+        # Draw carrots left with icon
+        self._draw_ui_carrot(25, WINDOW_HEIGHT - 65)
+        glColor3f(1.0, 1.0, 1.0)
+        carrots_left = len(self.carrots)
+        self._draw_text(50, WINDOW_HEIGHT - 70, f"Left: {carrots_left}")
         
     def _draw_ui_carrot(self, x, y):
         glPushMatrix()
@@ -464,69 +498,120 @@ class Game:
             glVertex2f(x + width * math.cos(angle), y + height * math.sin(angle))
         glEnd()
         
-    def _draw_number(self, x, y, number):
-        # Simple number display using rectangles (basic digit shapes)
-        str_num = str(number)
-        digit_width = 12
+    def _draw_text(self, x, y, text):
+        # Draw text using simple bitmap-style characters
+        char_width = 8
+        char_height = 12
         
-        for i, digit_char in enumerate(str_num):
-            digit = int(digit_char)
-            digit_x = x + i * digit_width
+        for i, char in enumerate(text):
+            char_x = x + i * char_width
             
-            glColor3f(1.0, 1.0, 1.0)  # White digits
-            
-            # Very basic digit shapes (just rectangles for simplicity)
-            if digit == 0:
-                self._draw_digit_rect(digit_x, y, 8, 12)
-                self._draw_digit_rect(digit_x + 2, y + 2, 4, 8)
-                glColor3f(0.2, 0.2, 0.2)  # Cut out middle
-                self._draw_digit_rect(digit_x + 2, y + 2, 4, 8)
-            elif digit == 1:
-                glColor3f(1.0, 1.0, 1.0)
-                self._draw_digit_rect(digit_x + 3, y, 2, 12)
-            elif digit == 2:
-                glColor3f(1.0, 1.0, 1.0)
-                self._draw_digit_rect(digit_x, y, 8, 4)
-                self._draw_digit_rect(digit_x, y + 4, 8, 4)
-                self._draw_digit_rect(digit_x, y + 8, 8, 4)
-            elif digit == 3:
-                glColor3f(1.0, 1.0, 1.0)
-                self._draw_digit_rect(digit_x, y, 8, 4)
-                self._draw_digit_rect(digit_x, y + 4, 8, 4)
-                self._draw_digit_rect(digit_x, y + 8, 8, 4)
-                self._draw_digit_rect(digit_x + 6, y, 2, 12)
-            elif digit == 4:
-                glColor3f(1.0, 1.0, 1.0)
-                self._draw_digit_rect(digit_x, y + 8, 8, 4)
-                self._draw_digit_rect(digit_x, y + 6, 2, 6)
-                self._draw_digit_rect(digit_x + 6, y, 2, 12)
-            elif digit == 5:
-                glColor3f(1.0, 1.0, 1.0)
-                self._draw_digit_rect(digit_x, y, 8, 4)
-                self._draw_digit_rect(digit_x, y + 4, 8, 4)
-                self._draw_digit_rect(digit_x, y + 8, 8, 4)
-            elif digit == 6:
-                glColor3f(1.0, 1.0, 1.0)
-                self._draw_digit_rect(digit_x, y, 8, 12)
-                glColor3f(0.2, 0.2, 0.2)
-                self._draw_digit_rect(digit_x + 2, y + 8, 4, 4)
-            elif digit == 7:
-                glColor3f(1.0, 1.0, 1.0)
-                self._draw_digit_rect(digit_x, y + 8, 8, 4)
-                self._draw_digit_rect(digit_x + 6, y, 2, 12)
-            elif digit == 8:
-                glColor3f(1.0, 1.0, 1.0)
-                self._draw_digit_rect(digit_x, y, 8, 12)
-                glColor3f(0.2, 0.2, 0.2)
-                self._draw_digit_rect(digit_x + 2, y + 2, 4, 3)
-                self._draw_digit_rect(digit_x + 2, y + 7, 4, 3)
-            elif digit == 9:
-                glColor3f(1.0, 1.0, 1.0)
-                self._draw_digit_rect(digit_x, y, 8, 12)
-                glColor3f(0.2, 0.2, 0.2)
-                self._draw_digit_rect(digit_x + 2, y + 2, 4, 4)
+            if char.isdigit():
+                self._draw_digit(char_x, y, int(char))
+            elif char == 'x':
+                self._draw_x_char(char_x, y)
+            elif char == ':':
+                self._draw_colon(char_x, y)
+            elif char == ' ':
+                continue  # Just skip spaces
+            elif char.upper() == 'L':
+                self._draw_l_char(char_x, y)
+            elif char.upper() == 'E':
+                self._draw_e_char(char_x, y)
+            elif char.upper() == 'F':
+                self._draw_f_char(char_x, y)
+            elif char.upper() == 'T':
+                self._draw_t_char(char_x, y)
                 
-    def _draw_digit_rect(self, x, y, width, height):
+    def _draw_digit(self, x, y, digit):
+        # Improved digit rendering with thicker lines
+        if digit == 0:
+            self._draw_char_rect(x + 1, y + 1, 6, 2)     # top
+            self._draw_char_rect(x + 1, y + 9, 6, 2)     # bottom
+            self._draw_char_rect(x + 1, y + 1, 2, 10)    # left
+            self._draw_char_rect(x + 5, y + 1, 2, 10)    # right
+        elif digit == 1:
+            self._draw_char_rect(x + 3, y + 1, 2, 10)    # vertical line
+        elif digit == 2:
+            self._draw_char_rect(x + 1, y + 9, 6, 2)     # top
+            self._draw_char_rect(x + 1, y + 5, 6, 2)     # middle
+            self._draw_char_rect(x + 1, y + 1, 6, 2)     # bottom
+            self._draw_char_rect(x + 5, y + 7, 2, 4)     # top right
+            self._draw_char_rect(x + 1, y + 1, 2, 4)     # bottom left
+        elif digit == 3:
+            self._draw_char_rect(x + 1, y + 9, 6, 2)     # top
+            self._draw_char_rect(x + 1, y + 5, 6, 2)     # middle
+            self._draw_char_rect(x + 1, y + 1, 6, 2)     # bottom
+            self._draw_char_rect(x + 5, y + 1, 2, 10)    # right
+        elif digit == 4:
+            self._draw_char_rect(x + 1, y + 5, 6, 2)     # middle
+            self._draw_char_rect(x + 1, y + 5, 2, 6)     # top left
+            self._draw_char_rect(x + 5, y + 1, 2, 10)    # right
+        elif digit == 5:
+            self._draw_char_rect(x + 1, y + 9, 6, 2)     # top
+            self._draw_char_rect(x + 1, y + 5, 6, 2)     # middle
+            self._draw_char_rect(x + 1, y + 1, 6, 2)     # bottom
+            self._draw_char_rect(x + 1, y + 5, 2, 6)     # top left
+            self._draw_char_rect(x + 5, y + 1, 2, 4)     # bottom right
+        elif digit == 6:
+            self._draw_char_rect(x + 1, y + 9, 6, 2)     # top
+            self._draw_char_rect(x + 1, y + 5, 6, 2)     # middle
+            self._draw_char_rect(x + 1, y + 1, 6, 2)     # bottom
+            self._draw_char_rect(x + 1, y + 1, 2, 10)    # left
+            self._draw_char_rect(x + 5, y + 1, 2, 4)     # bottom right
+        elif digit == 7:
+            self._draw_char_rect(x + 1, y + 9, 6, 2)     # top
+            self._draw_char_rect(x + 5, y + 1, 2, 10)    # right
+        elif digit == 8:
+            self._draw_char_rect(x + 1, y + 9, 6, 2)     # top
+            self._draw_char_rect(x + 1, y + 5, 6, 2)     # middle
+            self._draw_char_rect(x + 1, y + 1, 6, 2)     # bottom
+            self._draw_char_rect(x + 1, y + 1, 2, 10)    # left
+            self._draw_char_rect(x + 5, y + 1, 2, 10)    # right
+        elif digit == 9:
+            self._draw_char_rect(x + 1, y + 9, 6, 2)     # top
+            self._draw_char_rect(x + 1, y + 5, 6, 2)     # middle
+            self._draw_char_rect(x + 1, y + 1, 6, 2)     # bottom
+            self._draw_char_rect(x + 1, y + 5, 2, 6)     # top left
+            self._draw_char_rect(x + 5, y + 1, 2, 10)    # right
+            
+    def _draw_x_char(self, x, y):
+        # Draw an 'x' character
+        self._draw_char_rect(x + 1, y + 1, 2, 3)    # bottom left
+        self._draw_char_rect(x + 5, y + 1, 2, 3)    # bottom right
+        self._draw_char_rect(x + 3, y + 4, 2, 3)    # center
+        self._draw_char_rect(x + 1, y + 8, 2, 3)    # top left
+        self._draw_char_rect(x + 5, y + 8, 2, 3)    # top right
+        
+    def _draw_colon(self, x, y):
+        # Draw a ':' character
+        self._draw_char_rect(x + 3, y + 3, 2, 2)    # bottom dot
+        self._draw_char_rect(x + 3, y + 7, 2, 2)    # top dot
+        
+    def _draw_l_char(self, x, y):
+        # Draw an 'L' character
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # vertical
+        self._draw_char_rect(x + 1, y + 1, 6, 2)    # bottom horizontal
+        
+    def _draw_e_char(self, x, y):
+        # Draw an 'E' character
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # vertical
+        self._draw_char_rect(x + 1, y + 1, 6, 2)    # bottom
+        self._draw_char_rect(x + 1, y + 5, 5, 2)    # middle
+        self._draw_char_rect(x + 1, y + 9, 6, 2)    # top
+        
+    def _draw_f_char(self, x, y):
+        # Draw an 'F' character
+        self._draw_char_rect(x + 1, y + 1, 2, 10)   # vertical
+        self._draw_char_rect(x + 1, y + 5, 5, 2)    # middle
+        self._draw_char_rect(x + 1, y + 9, 6, 2)    # top
+        
+    def _draw_t_char(self, x, y):
+        # Draw a 'T' character
+        self._draw_char_rect(x + 1, y + 9, 6, 2)    # top horizontal
+        self._draw_char_rect(x + 3, y + 1, 2, 10)   # vertical
+                
+    def _draw_char_rect(self, x, y, width, height):
         glBegin(GL_QUADS)
         glVertex2f(x, y)
         glVertex2f(x + width, y)
